@@ -1,0 +1,30 @@
+# HEALTH
+GET /health
+
+# CATEGORIES
+GET /categories
+
+# LISTINGS (public)
+GET /listings
+GET /listings/{id}
+GET /listings/category/{category}
+
+# BLOGS (public)
+GET /blogs
+GET /blogs/id/{id}
+GET /blogs/{slug}
+
+# BLOGS (admin protected)
+POST /admin/blogs
+PUT /admin/blogs/{id}
+DELETE /admin/blogs/{id}
+
+# (future)
+POST /admin/listings
+PUT /admin/listings/{id}
+DELETE /admin/listings/{id}
+
+# AUTH (future)
+POST /auth/login
+POST /auth/signup
+GET /auth/me

@@ -1,0 +1,150 @@
+✅ 0️⃣ PREREQUISITE (RUN ONCE PER BOOT)
+✅ Start Docker Desktop (Mac)
+
+Open Docker Desktop and wait until it says:
+
+Docker Desktop is running
+
+
+Verify:
+
+docker info
+
+✅ 1️⃣ RUN ELASTICSEARCH (LOG STORAGE)
+docker run -d --name elasticsearch \
+  -p 9200:9200 \
+  -e "discovery.type=single-node" \
+  -e "xpack.security.enabled=false" \
+  docker.elastic.co/elasticsearch/elasticsearch:8.11.3
+
+
+✅ Test:
+
+curl http://localhost:9200
+
+✅ 2️⃣ RUN KIBANA (UI)
+docker run -d --name kibana \
+  --link elasticsearch:elasticsearch \
+  -p 5601:5601 \
+  -e "ELASTICSEARCH_HOSTS=http://elasticsearch:9200" \
+  docker.elastic.co/kibana/kibana:8.11.3
+
+
+✅ Open:
+
+http://localhost:5601
+
+✅ 3️⃣ CREATE FILEBEAT CONFIG (RUN ONCE)
+
+In your project root (rental-backend/):
+
+touch filebeat.yml
+
+
+Paste this into filebeat.yml:
+
+filebeat.inputs:
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+
+processors:
+  - decode_json_fields:
+      fields: ["log", "message"]
+      target: ""
+      overwrite_keys: true
+
+output.elasticsearch:
+  hosts: ["http://host.docker.internal:9200"]
+
+setup.ilm.enabled: false
+setup.template.enabled: false
+
+✅ 4️⃣ RUN FILEBEAT (LOG SHIPPER)
+docker run -d \
+  --name filebeat \
+  --user=root \
+  -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
+  -v $(pwd)/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro \
+  docker.elastic.co/beats/filebeat:8.11.3
+
+
+✅ Check:
+
+docker logs filebeat --tail 20
+
+✅ 5️⃣ DOCKERFILE FOR YOUR APP (MUST EXIST)
+
+rental-backend/Dockerfile:
+
+FROM golang:1.24.2-alpine
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+RUN go build -o app ./cmd/server
+
+EXPOSE 8080
+
+CMD ["./app"]
+
+✅ 6️⃣ BUILD & RUN YOUR BACKEND APP
+docker build -t rental-backend .
+
+docker run -d --name rental-backend -p 8080:8080 rental-backend
+
+
+✅ Test:
+
+curl http://localhost:8080/health
+curl http://localhost:8080/listings
+
+✅ 7️⃣ VERIFY EVERYTHING IS RUNNING
+docker ps
+
+
+You should see:
+
+rental-backend
+filebeat
+elasticsearch
+kibana
+
+✅ 8️⃣ VERIFY IN KIBANA
+
+Go to:
+
+http://localhost:5601
+
+
+Discover → Run:
+
+service : "rental-backend"
+
+
+or:
+
+level : "ERROR"
+
+
+or trace:
+
+transaction_id : "*"
+
+✅ 9️⃣ WHEN YOU CHANGE BACKEND CODE (REBUILD FLOW)
+✅ FAST REBUILD (SAFE ONE-LINER)
+docker rm -f rental-backend && docker build -t rental-backend . && docker run -d --name rental-backend -p 8080:8080 rental-backend
+
+
+✅ Kibana & Filebeat stay untouched
+✅ New logs start immediately
+
+
+docker restart filebeat
+docker rm -f rental-backend
+docker build -t rental-backend .
+docker run -d --name rental-backend -p 8080:8080 rental-backend
